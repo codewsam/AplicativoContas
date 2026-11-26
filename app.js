@@ -1989,6 +1989,41 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   }
 
+  const btnCopyBackupJSON = document.getElementById('btnCopyBackupJSON');
+  if (btnCopyBackupJSON) {
+    btnCopyBackupJSON.addEventListener('click', () => {
+      const jsonText = JSON.stringify(appState);
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(jsonText).then(() => {
+          showToast('Backup copiado! Cole no WhatsApp ou Notas.');
+          triggerHaptic();
+        }).catch(() => {
+          fallbackCopyText(jsonText, 'Backup copiado! Cole no WhatsApp ou Notas.');
+        });
+      } else {
+        fallbackCopyText(jsonText, 'Backup copiado! Cole no WhatsApp ou Notas.');
+      }
+    });
+  }
+
+  function fallbackCopyText(text, successMsg) {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    try {
+      document.execCommand('copy');
+      showToast(successMsg);
+      triggerHaptic();
+    } catch (err) {
+      showToast('Não foi possível copiar automaticamente');
+    }
+    document.body.removeChild(ta);
+  }
+
   document.getElementById('btnExportJSON').addEventListener('click', () => {
     const dataStr = 'data:text/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(appState, null, 2));
     const dlAnchor = document.createElement('a');

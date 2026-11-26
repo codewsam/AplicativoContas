@@ -16,7 +16,7 @@
   <link rel="apple-touch-icon" href="icon-192.png">
 
   <!-- Estilos -->
-  <link rel="stylesheet" href="style.css?v=10">
+  <link rel="stylesheet" href="style.css?v=11">
   <script>
     (function() {
       var saved = localStorage.getItem('appcontas_theme');
@@ -620,36 +620,35 @@
       </div>
 
       <div class="backup-actions-list">
-        <button class="btn btn-outline full-width" id="btnExportJSON">
+        <button class="btn btn-primary full-width" id="btnCopyBackupJSON">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-            <polyline points="7 10 12 15 17 10"/>
-            <line x1="12" x2="12" y1="15" y2="3"/>
+            <rect width="14" height="14" x="8" y="8" rx="2" ry="2"/>
+            <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>
           </svg>
-          <span>Fazer Backup (Exportar JSON)</span>
+          <span>Copiar Backup (Código JSON)</span>
         </button>
 
-        <label class="btn btn-outline full-width file-input-label" id="lblImportJSON" style="cursor: pointer;">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-            <polyline points="17 8 12 3 7 8"/>
-            <line x1="12" x2="12" y1="3" y2="15"/>
-          </svg>
-          <span>Selecionar Arquivo de Backup</span>
-          <input type="file" id="fileImportJSON" accept=".json,application/json,text/plain,*/*" style="position: absolute; opacity: 0; width: 1px; height: 1px;">
-        </label>
-
-        <!-- Opção alternativa: colar texto do JSON -->
-        <div class="restore-paste-box" style="border-top: 1px solid var(--border-subtle); padding-top: 10px; margin-top: 4px;">
-          <button type="button" class="link-btn" id="btnTogglePasteJSON" style="color: var(--accent-primary); font-size: 0.78rem; text-decoration: underline;">
-            + Ou colar texto do backup manualmente
-          </button>
-          <div id="pasteJSONArea" style="display: none; margin-top: 8px;">
-            <textarea id="txtPasteJSON" rows="4" placeholder="Cole o texto do arquivo .json aqui..." style="width: 100%; font-family: monospace; font-size: 0.75rem; padding: 8px; border-radius: var(--radius-sm); background: var(--bg-secondary); border: 1px solid var(--border-subtle); color: #fff; resize: vertical;"></textarea>
-            <button type="button" class="btn btn-primary btn-sm full-width" id="btnApplyPasteJSON" style="margin-top: 6px;">
-              Restaurar Texto Colado
+        <!-- Restaurar colando o código JSON -->
+        <div class="restore-paste-box" style="border-top: 1px solid var(--border-subtle); padding-top: 12px; margin-top: 4px;">
+          <label for="txtPasteJSON" style="display: block; margin-bottom: 6px; font-weight: 600; color: var(--text-primary);">Restaurar Backup (Cole o código abaixo)</label>
+          <div id="pasteJSONArea">
+            <textarea id="txtPasteJSON" rows="4" placeholder="Cole aqui o código JSON do seu backup..." style="width: 100%; font-family: monospace; font-size: 0.75rem; padding: 10px; border-radius: var(--radius-md); background: var(--bg-secondary); border: 1px solid var(--border-subtle); color: var(--text-primary); resize: vertical;"></textarea>
+            <button type="button" class="btn btn-secondary btn-sm full-width" id="btnApplyPasteJSON" style="margin-top: 8px;">
+              Restaurar Dados do Código
             </button>
           </div>
+        </div>
+
+        <!-- Opções de arquivo (opcional) -->
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; border-top: 1px solid var(--border-subtle); padding-top: 12px; margin-top: 4px;">
+          <button class="btn btn-outline btn-sm" id="btnExportJSON">
+            <span>Baixar .json</span>
+          </button>
+
+          <label class="btn btn-outline btn-sm file-input-label" id="lblImportJSON" style="cursor: pointer;">
+            <span>Abrir arquivo</span>
+            <input type="file" id="fileImportJSON" accept=".json,application/json,text/plain,*/*" style="position: absolute; opacity: 0; width: 1px; height: 1px;">
+          </label>
         </div>
 
         <button class="btn btn-danger-outline full-width" id="btnResetAll">
@@ -751,6 +750,6 @@
 
   <!-- Scripts -->
   <script src="html2canvas.min.js"></script>
-  <script src="app.js?v=10"></script>
+  <script src="app.js?v=11"></script>
 </body>
 </html>
