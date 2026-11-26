@@ -16,28 +16,47 @@
   <link rel="apple-touch-icon" href="icon-192.png">
 
   <!-- Estilos -->
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=10">
+  <script>
+    (function() {
+      var saved = localStorage.getItem('appcontas_theme');
+      if (saved === 'light') {
+        document.documentElement.setAttribute('data-theme', 'light');
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute('content', '#f4f4f6');
+      }
+    })();
+  </script>
 </head>
 <body>
-  <!-- Header / App Bar -->
+  <!-- Header / Top Floating Bar -->
   <header class="app-header">
     <div class="header-container">
-      <div class="brand">
-        <div class="brand-icon">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <rect width="20" height="14" x="2" y="5" rx="3"/>
-            <line x1="2" x2="22" y1="10" y2="10"/>
-          </svg>
-        </div>
-        <div class="brand-info">
-          <h1 class="brand-title">Contas & Cartão</h1>
-          <span class="sync-indicator" id="syncStatus">
-            <span class="sync-dot"></span> Dados salvos
-          </span>
-        </div>
-      </div>
+      <button class="bot-pill-btn" id="btnOpenBot" type="button" aria-label="Conversar com bot">
+        <span class="bot-pill-dot" aria-hidden="true"></span>
+        <span>Conversar com bot</span>
+      </button>
 
       <div class="header-actions">
+        <button class="icon-btn" id="btnToggleTheme" title="Alternar modo claro/escuro" aria-label="Alternar modo claro ou escuro">
+          <!-- Sol (visível no modo escuro) -->
+          <svg class="theme-icon-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="4"/>
+            <path d="M12 2v2"/>
+            <path d="M12 20v2"/>
+            <path d="m4.93 4.93 1.41 1.41"/>
+            <path d="m17.66 17.66 1.41 1.41"/>
+            <path d="M2 12h2"/>
+            <path d="M20 12h2"/>
+            <path d="m6.34 17.66-1.41 1.41"/>
+            <path d="m19.07 4.93-1.41 1.41"/>
+          </svg>
+          <!-- Lua (visível no modo claro) -->
+          <svg class="theme-icon-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
+          </svg>
+        </button>
+
         <button class="icon-btn" id="btnOpenBackup" title="Backup e Dados" aria-label="Backup e Dados">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
@@ -47,29 +66,6 @@
         </button>
       </div>
     </div>
-
-    <!-- Navegação por Abas -->
-    <nav class="tab-nav">
-      <button class="tab-btn active" id="tabPersonal" data-tab="personal">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/>
-          <circle cx="12" cy="7" r="4"/>
-        </svg>
-        <span>Gastos Próprios</span>
-        <span class="tab-badge" id="personalBadgeCount">0</span>
-      </button>
-
-      <button class="tab-btn" id="tabCard" data-tab="card">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/>
-          <circle cx="9" cy="7" r="4"/>
-          <path d="M22 21v-2a4 4 0 0 0-3-3.87"/>
-          <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
-        </svg>
-        <span>Divisão do Cartão</span>
-        <span class="tab-badge" id="cardBadgeCount">0</span>
-      </button>
-    </nav>
   </header>
 
   <!-- Container Principal -->
@@ -205,6 +201,15 @@
       </div>
 
       <div class="expenses-list" id="personalExpensesList">
+        <!-- Renderizado dinamicamente via JS -->
+      </div>
+
+      <!-- Gráfico: Onde Você Mais Gasta -->
+      <div class="section-header-row" style="margin-top: 24px;">
+        <h2 class="section-title">Onde Você Mais Gasta</h2>
+      </div>
+
+      <div class="card spending-chart-card" id="personalChartContainer">
         <!-- Renderizado dinamicamente via JS -->
       </div>
     </section>
@@ -361,14 +366,20 @@
         </button>
       </div>
       <form id="formAddFixedBill">
+        <div class="bill-type-switcher" role="radiogroup" aria-label="Tipo de conta">
+          <button type="button" class="bill-type-btn active" id="btnTypeFixed" data-type="fixed">Conta Fixa</button>
+          <button type="button" class="bill-type-btn" id="btnTypeCard" data-type="installment">Compra no Cartão</button>
+        </div>
+        <input type="hidden" id="fixedBillType" value="fixed">
+
         <div class="form-field">
-          <label for="fixedBillDesc">Nome da Conta</label>
+          <label for="fixedBillDesc" id="fixedBillDescLabel">Nome da Conta</label>
           <input type="text" id="fixedBillDesc" placeholder="Ex: Aluguel, Internet, Luz, Netflix, Academia" required autofocus autocomplete="off">
         </div>
 
         <div class="form-grid" style="margin-top: 10px;">
           <div class="form-field">
-            <label for="fixedBillAmount">Valor Mensal (R$)</label>
+            <label for="fixedBillAmount" id="fixedBillAmountLabel">Valor Mensal (R$)</label>
             <input type="text" id="fixedBillAmount" class="currency-mask" inputmode="numeric" placeholder="R$ 0,00" required autocomplete="off">
           </div>
 
@@ -378,9 +389,23 @@
           </div>
         </div>
 
+        <div class="installment-fields" id="installmentFields" style="display: none;">
+          <div class="form-grid">
+            <div class="form-field">
+              <label for="fixedBillCurrentInst">Parcela Atual</label>
+              <input type="number" id="fixedBillCurrentInst" min="1" max="99" value="1">
+            </div>
+            <div class="form-field">
+              <label for="fixedBillTotalInst">Total de Parcelas</label>
+              <input type="number" id="fixedBillTotalInst" min="2" max="99" placeholder="Ex: 6" value="2">
+            </div>
+          </div>
+          <div class="installment-preview" id="installmentPreview"></div>
+        </div>
+
         <div class="modal-actions">
           <button type="button" class="btn btn-outline" data-close-modal="modalAddFixedBill">Cancelar</button>
-          <button type="submit" class="btn btn-primary">Salvar Conta Fixa</button>
+          <button type="submit" class="btn btn-primary" id="btnSubmitFixedBill">Salvar Conta Fixa</button>
         </div>
       </form>
     </div>
@@ -604,15 +629,28 @@
           <span>Fazer Backup (Exportar JSON)</span>
         </button>
 
-        <label class="btn btn-outline full-width file-input-label">
+        <label class="btn btn-outline full-width file-input-label" id="lblImportJSON" style="cursor: pointer;">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
             <polyline points="17 8 12 3 7 8"/>
             <line x1="12" x2="12" y1="3" y2="15"/>
           </svg>
-          <span>Restaurar Backup (Importar JSON)</span>
-          <input type="file" id="fileImportJSON" accept=".json" style="display: none;">
+          <span>Selecionar Arquivo de Backup</span>
+          <input type="file" id="fileImportJSON" accept=".json,application/json,text/plain,*/*" style="position: absolute; opacity: 0; width: 1px; height: 1px;">
         </label>
+
+        <!-- Opção alternativa: colar texto do JSON -->
+        <div class="restore-paste-box" style="border-top: 1px solid var(--border-subtle); padding-top: 10px; margin-top: 4px;">
+          <button type="button" class="link-btn" id="btnTogglePasteJSON" style="color: var(--accent-primary); font-size: 0.78rem; text-decoration: underline;">
+            + Ou colar texto do backup manualmente
+          </button>
+          <div id="pasteJSONArea" style="display: none; margin-top: 8px;">
+            <textarea id="txtPasteJSON" rows="4" placeholder="Cole o texto do arquivo .json aqui..." style="width: 100%; font-family: monospace; font-size: 0.75rem; padding: 8px; border-radius: var(--radius-sm); background: var(--bg-secondary); border: 1px solid var(--border-subtle); color: #fff; resize: vertical;"></textarea>
+            <button type="button" class="btn btn-primary btn-sm full-width" id="btnApplyPasteJSON" style="margin-top: 6px;">
+              Restaurar Texto Colado
+            </button>
+          </div>
+        </div>
 
         <button class="btn btn-danger-outline full-width" id="btnResetAll">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -626,11 +664,93 @@
     </div>
   </div>
 
+  <!-- Navegação Flutuante Inferior (iOS Liquid Glass) -->
+  <div class="liquid-dock-wrapper">
+    <nav class="tab-nav liquid-dock" id="liquidDock" role="tablist" aria-label="Navegação principal">
+      <div class="liquid-pill-indicator" id="liquidIndicator" aria-hidden="true"></div>
+
+      <button class="tab-btn active" id="tabPersonal" data-tab="personal" role="tab" aria-selected="true">
+        <span class="tab-icon-wrap">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/>
+            <circle cx="12" cy="7" r="4"/>
+          </svg>
+          <span class="tab-badge" id="personalBadgeCount">0</span>
+        </span>
+        <span class="tab-label">Próprios</span>
+      </button>
+
+      <button class="tab-btn" id="tabCard" data-tab="card" role="tab" aria-selected="false">
+        <span class="tab-icon-wrap">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/>
+            <circle cx="9" cy="7" r="4"/>
+            <path d="M22 21v-2a4 4 0 0 0-3-3.87"/>
+            <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+          </svg>
+          <span class="tab-badge" id="cardBadgeCount">0</span>
+        </span>
+        <span class="tab-label">Divisão</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- ================= TELA DE CHAT: ANALISTA FINANCEIRO ================= -->
+  <div class="bot-chat-overlay" id="botChatOverlay" aria-hidden="true">
+    <div class="bot-chat-shell">
+      <!-- Topo do Chat -->
+      <header class="bot-chat-header">
+        <button type="button" class="icon-btn" id="btnCloseBot" title="Voltar" aria-label="Voltar">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="15 18 9 12 15 6"/>
+          </svg>
+        </button>
+
+        <div class="bot-chat-identity">
+          <span class="bot-pill-dot" aria-hidden="true"></span>
+          <div class="bot-chat-titles">
+            <span class="bot-chat-name">Analista</span>
+            <span class="bot-chat-status">Online</span>
+          </div>
+        </div>
+
+        <button type="button" class="icon-btn" id="btnClearChat" title="Limpar conversa" aria-label="Limpar conversa">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 6h18"/>
+            <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/>
+            <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>
+          </svg>
+        </button>
+      </header>
+
+      <!-- Área de Mensagens -->
+      <div class="bot-messages-area" id="botMessagesArea">
+        <!-- Renderizado via JS -->
+      </div>
+
+      <!-- Bandeja de Perguntas Pré-definidas -->
+      <div class="bot-questions-tray">
+        <div class="bot-questions-label">Escolha uma pergunta</div>
+        <div class="bot-questions-list" id="botQuestionsList">
+          <button type="button" class="bot-question-chip" data-q="mes_pico">Em que mês vai ter mais contas juntas?</button>
+          <button type="button" class="bot-question-chip" data-q="fim_parcelas">Quando minhas parcelas terminam?</button>
+          <button type="button" class="bot-question-chip" data-q="proximos_vencimentos">Quais contas vencem nos próximos dias?</button>
+          <button type="button" class="bot-question-chip" data-q="gasto_por_dia">Quanto posso gastar por dia até o fim do mês?</button>
+          <button type="button" class="bot-question-chip" data-q="projecao_mes">Se eu continuar nesse ritmo, como fecho o mês?</button>
+          <button type="button" class="bot-question-chip" data-q="receber_cartao">Quanto ainda vou receber de volta do cartão?</button>
+          <button type="button" class="bot-question-chip" data-q="fixas">Resumo das minhas contas fixas</button>
+          <button type="button" class="bot-question-chip" data-q="cartao">Quanto cada pessoa deve no cartão?</button>
+          <button type="button" class="bot-question-chip" data-q="posso_comprar">Posso fazer uma nova compra?</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast de Notificações -->
   <div class="toast" id="toast">Ação concluída com sucesso</div>
 
   <!-- Scripts -->
   <script src="html2canvas.min.js"></script>
-  <script src="app.js"></script>
+  <script src="app.js?v=10"></script>
 </body>
 </html>

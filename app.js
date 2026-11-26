@@ -258,7 +258,7 @@ function renderPersonalExpenses() {
     if (remaining >= 0) {
       if (remainingEl) {
         remainingEl.textContent = formatCurrency(remaining);
-        remainingEl.style.color = '#ffffff';
+        remainingEl.classList.remove('amount-alert');
       }
       if (statusBadge) {
         statusBadge.textContent = 'Dentro do saldo';
@@ -275,7 +275,7 @@ function renderPersonalExpenses() {
       // Saldo estourado
       if (remainingEl) {
         remainingEl.textContent = formatCurrency(remaining);
-        remainingEl.style.color = '#f43f5e';
+        remainingEl.classList.add('amount-alert');
       }
       if (statusBadge) {
         statusBadge.textContent = 'Saldo estourado';
@@ -294,7 +294,7 @@ function renderPersonalExpenses() {
     if (progressWrap) progressWrap.style.display = 'none';
     if (remainingEl) {
       remainingEl.textContent = formatCurrency(totalCommitted > 0 ? -totalCommitted : 0);
-      remainingEl.style.color = totalCommitted > 0 ? '#f43f5e' : '#ffffff';
+      remainingEl.classList.toggle('amount-alert', totalCommitted > 0);
     }
     if (statusBadge) {
       statusBadge.textContent = totalCommitted > 0 ? 'Sem saldo definido' : 'Sem saldo';
@@ -318,15 +318,30 @@ function renderPersonalExpenses() {
         </div>
       `;
     } else {
-      fixedListEl.innerHTML = fixedBills.map(b => `
+      fixedListEl.innerHTML = fixedBills.map(b => {
+        const isInstallment = b.type === 'installment' && b.totalInstallments;
+        const curInst = b.currentInstallment || 1;
+        const totInst = b.totalInstallments || 1;
+        const metaParts = [];
+        if (isInstallment) metaParts.push('Cartão parcelado');
+        if (b.dueDay) metaParts.push(`Vence dia ${escapeHtml(b.dueDay.toString())}`);
+
+        return `
         <div class="fixed-bill-item ${b.paid ? 'paid' : ''}">
           <div class="fixed-bill-left">
             <button type="button" class="fixed-bill-status-btn ${b.paid ? 'paid' : 'pending'}" onclick="toggleFixedBillPaid('${b.id}')" title="Marcar como ${b.paid ? 'pendente' : 'paga'}">
               ${b.paid ? '✔ Paga' : '⏳ Pendente'}
             </button>
             <div class="fixed-bill-details">
-              <span class="fixed-bill-title">${escapeHtml(b.description)}</span>
-              ${b.dueDay ? `<span class="fixed-bill-due">Vencimento todo dia ${escapeHtml(b.dueDay.toString())}</span>` : ''}
+              <div class="fixed-bill-title-row">
+                <span class="fixed-bill-title">${escapeHtml(b.description)}</span>
+                ${isInstallment ? `
+                  <button type="button" class="installment-badge-btn" onclick="advanceInstallment('${b.id}')" title="Toque para avançar parcela">
+                    ${curInst}/${totInst}
+                  </button>
+                ` : ''}
+              </div>
+              ${metaParts.length > 0 ? `<span class="fixed-bill-due">${metaParts.join(' · ')}</span>` : ''}
             </div>
           </div>
           <div class="fixed-bill-right">
@@ -340,7 +355,8 @@ function renderPersonalExpenses() {
             </button>
           </div>
         </div>
-      `).join('');
+      `;
+      }).join('');
     }
   }
 
@@ -356,6 +372,7 @@ function renderPersonalExpenses() {
         <p class="empty-text">Nenhum gasto próprio cadastrado ainda.</p>
       </div>
     `;
+    renderPersonalChart(items, totalVariable);
     return;
   }
 
@@ -385,6 +402,112 @@ function renderPersonalExpenses() {
       </div>
     `)
     .join('');
+
+  renderPersonalChart(items, totalVariable);
+}
+
+const CATEGORY_COLORS = {
+  'Mercado': '#10b981',
+  'Alimentação': '#f59e0b',
+  'Transporte': '#3b82f6',
+  'Lazer': '#ec4899',
+  'Saúde': '#ef4444',
+  'Casa': '#8b5cf6',
+  'Serviços': '#06b6d4',
+  'Outros': '#6366f1'
+};
+
+function renderPersonalChart(items, totalVariable) {
+  const container = document.getElementById('personalChartContainer');
+  if (!container) return;
+
+  if (!items || items.length === 0 || totalVariable <= 0) {
+    container.innerHTML = `<div class="chart-empty">Adicione gastos para visualizar o gráfico por categoria.</div>`;
+    return;
+  }
+
+  // Agrupa por categoria
+  const totalsByCat = {};
+  items.forEach(item => {
+    const cat = item.category || 'Outros';
+    totalsByCat[cat] = (totalsByCat[cat] || 0) + (item.amount || 0);
+  });
+
+  // Ordena da maior categoria para a menor
+  const ranked = Object.entries(totalsByCat)
+    .map(([name, total]) => ({
+      name,
+      total,
+      pct: (total / totalVariable) * 100,
+      color: CATEGORY_COLORS[name] || '#6366f1'
+    }))
+    .sort((a, b) => b.total - a.total);
+
+  const top = ranked[0];
+  const radius = 56;
+  const circumference = 2 * Math.PI * radius;
+  const gap = ranked.length > 1 ? 3.5 : 0;
+  let offset = 0;
+
+  const slicesHtml = ranked.map(cat => {
+    const segLen = (cat.total / totalVariable) * circumference;
+    const drawLen = Math.max(2, segLen - gap);
+    const slice = `
+      <circle
+        class="donut-slice"
+        cx="75"
+        cy="75"
+        r="${radius}"
+        fill="none"
+        stroke="${cat.color}"
+        stroke-width="14"
+        stroke-linecap="round"
+        stroke-dasharray="${drawLen.toFixed(2)} ${circumference.toFixed(2)}"
+        stroke-dashoffset="${(-offset).toFixed(2)}"
+        transform="rotate(-90 75 75)"
+      />
+    `;
+    offset += segLen;
+    return slice;
+  }).join('');
+
+  const barsHtml = ranked.map(cat => `
+    <div class="chart-bar-row">
+      <div class="chart-bar-header">
+        <span class="chart-bar-label">
+          <span class="chart-color-dot" style="background-color: ${cat.color};"></span>
+          <span>${escapeHtml(cat.name)}</span>
+        </span>
+        <span class="chart-bar-values">
+          <span class="chart-bar-pct">${cat.pct.toFixed(0)}%</span>
+          <span class="chart-bar-amount">${formatCurrency(cat.total)}</span>
+        </span>
+      </div>
+      <div class="chart-bar-track">
+        <div class="chart-bar-fill" style="width: ${cat.pct.toFixed(1)}%; background-color: ${cat.color};"></div>
+      </div>
+    </div>
+  `).join('');
+
+  container.innerHTML = `
+    <div class="chart-layout">
+      <div class="donut-wrap">
+        <svg class="donut-svg" viewBox="0 0 150 150" aria-label="Gráfico de gastos por categoria">
+          <circle cx="75" cy="75" r="${radius}" fill="none" stroke="var(--bg-subtle)" stroke-width="14" />
+          ${slicesHtml}
+        </svg>
+        <div class="donut-center">
+          <span class="donut-center-lbl">Maior gasto</span>
+          <span class="donut-center-cat">${escapeHtml(top.name)}</span>
+          <span class="donut-center-pct">${top.pct.toFixed(0)}%</span>
+        </div>
+      </div>
+
+      <div class="chart-bars-list">
+        ${barsHtml}
+      </div>
+    </div>
+  `;
 }
 
 window.deletePersonalExpense = function(id) {
@@ -402,6 +525,28 @@ window.toggleFixedBillPaid = function(billId) {
   AppStorage.saveState();
   renderPersonalExpenses();
   showToast(bill.paid ? `Conta "${bill.description}" marcada como paga` : `Conta "${bill.description}" pendente`);
+  triggerHaptic();
+};
+
+window.advanceInstallment = function(billId) {
+  const bill = (appState.fixedBills || []).find(b => b.id === billId);
+  if (!bill || bill.type !== 'installment') return;
+  const cur = bill.currentInstallment || 1;
+  const tot = bill.totalInstallments || 1;
+  if (cur < tot) {
+    bill.currentInstallment = cur + 1;
+    bill.paid = false;
+    AppStorage.saveState();
+    renderPersonalExpenses();
+    showToast(`Parcela ${bill.currentInstallment}/${tot} de "${bill.description}"`);
+  } else {
+    if (confirm(`"${bill.description}" chegou na última parcela (${tot}/${tot}). Deseja remover das contas fixas?`)) {
+      appState.fixedBills = appState.fixedBills.filter(b => b.id !== billId);
+      AppStorage.saveState();
+      renderPersonalExpenses();
+      showToast(`"${bill.description}" quitada e removida!`);
+    }
+  }
   triggerHaptic();
 };
 
@@ -1047,7 +1192,8 @@ document.addEventListener('DOMContentLoaded', async () => {
   renderPersonalExpenses();
   renderCardDivision();
 
-  // 5. Configura navegação por abas
+  // 5. Configura navegação por abas (Liquid Glass Dock)
+  const liquidDock = document.getElementById('liquidDock');
   const tabPersonal = document.getElementById('tabPersonal');
   const tabCard = document.getElementById('tabCard');
   const panePersonal = document.getElementById('panePersonal');
@@ -1056,16 +1202,24 @@ document.addEventListener('DOMContentLoaded', async () => {
   tabPersonal.addEventListener('click', () => {
     tabPersonal.classList.add('active');
     tabCard.classList.remove('active');
+    tabPersonal.setAttribute('aria-selected', 'true');
+    tabCard.setAttribute('aria-selected', 'false');
+    if (liquidDock) liquidDock.classList.remove('tab-card-active');
     panePersonal.classList.add('active');
     paneCard.classList.remove('active');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
     triggerHaptic();
   });
 
   tabCard.addEventListener('click', () => {
     tabCard.classList.add('active');
     tabPersonal.classList.remove('active');
+    tabCard.setAttribute('aria-selected', 'true');
+    tabPersonal.setAttribute('aria-selected', 'false');
+    if (liquidDock) liquidDock.classList.add('tab-card-active');
     paneCard.classList.add('active');
     panePersonal.classList.remove('active');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
     triggerHaptic();
   });
 
@@ -1153,20 +1307,68 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
   }
 
-  // 6.2 Contas Fixas
+  // 6.2 Contas Fixas & Compra Parcelada no Cartão
   const btnOpenAddFixedBill = document.getElementById('btnOpenAddFixedBill');
   const formAddFixedBill = document.getElementById('formAddFixedBill');
+  const fixedBillType = document.getElementById('fixedBillType');
+  const btnTypeFixed = document.getElementById('btnTypeFixed');
+  const btnTypeCard = document.getElementById('btnTypeCard');
   const fixedBillDesc = document.getElementById('fixedBillDesc');
+  const fixedBillDescLabel = document.getElementById('fixedBillDescLabel');
   const fixedBillAmount = document.getElementById('fixedBillAmount');
+  const fixedBillAmountLabel = document.getElementById('fixedBillAmountLabel');
   const fixedBillDueDay = document.getElementById('fixedBillDueDay');
+  const installmentFields = document.getElementById('installmentFields');
+  const fixedBillCurrentInst = document.getElementById('fixedBillCurrentInst');
+  const fixedBillTotalInst = document.getElementById('fixedBillTotalInst');
+  const installmentPreview = document.getElementById('installmentPreview');
+  const btnSubmitFixedBill = document.getElementById('btnSubmitFixedBill');
 
   if (fixedBillAmount) maskCurrency(fixedBillAmount);
 
+  function updateInstallmentPreview() {
+    if (!installmentPreview || !fixedBillType || fixedBillType.value !== 'installment') return;
+    const perMonth = parseCurrencyInput(fixedBillAmount.value);
+    const cur = Math.max(1, parseInt(fixedBillCurrentInst.value, 10) || 1);
+    const tot = Math.max(cur, parseInt(fixedBillTotalInst.value, 10) || 2);
+    if (perMonth > 0) {
+      const totalCompra = perMonth * tot;
+      const restantes = Math.max(1, tot - cur + 1);
+      installmentPreview.textContent = `Total: ${formatCurrency(totalCompra)} · ${restantes} ${restantes === 1 ? 'parcela restante' : 'parcelas restantes'}`;
+    } else {
+      installmentPreview.textContent = '';
+    }
+  }
+
+  function setFixedBillMode(mode) {
+    if (!fixedBillType) return;
+    fixedBillType.value = mode;
+    const isCard = mode === 'installment';
+    if (btnTypeFixed) btnTypeFixed.classList.toggle('active', !isCard);
+    if (btnTypeCard) btnTypeCard.classList.toggle('active', isCard);
+    if (installmentFields) installmentFields.style.display = isCard ? 'block' : 'none';
+    if (fixedBillDescLabel) fixedBillDescLabel.textContent = isCard ? 'Nome da Compra' : 'Nome da Conta';
+    if (fixedBillDesc) fixedBillDesc.placeholder = isCard ? 'Ex: Tênis, Celular, Geladeira' : 'Ex: Aluguel, Internet, Luz, Netflix, Academia';
+    if (fixedBillAmountLabel) fixedBillAmountLabel.textContent = isCard ? 'Valor da Parcela (R$)' : 'Valor Mensal (R$)';
+    if (btnSubmitFixedBill) btnSubmitFixedBill.textContent = isCard ? 'Salvar Parcelamento' : 'Salvar Conta Fixa';
+    updateInstallmentPreview();
+  }
+
+  if (btnTypeFixed) btnTypeFixed.addEventListener('click', () => setFixedBillMode('fixed'));
+  if (btnTypeCard) btnTypeCard.addEventListener('click', () => setFixedBillMode('installment'));
+  if (fixedBillAmount) fixedBillAmount.addEventListener('input', updateInstallmentPreview);
+  if (fixedBillCurrentInst) fixedBillCurrentInst.addEventListener('input', updateInstallmentPreview);
+  if (fixedBillTotalInst) fixedBillTotalInst.addEventListener('input', updateInstallmentPreview);
+
   if (btnOpenAddFixedBill) {
     btnOpenAddFixedBill.addEventListener('click', () => {
+      setFixedBillMode('fixed');
       if (fixedBillDesc) fixedBillDesc.value = '';
       if (fixedBillAmount) fixedBillAmount.value = '';
       if (fixedBillDueDay) fixedBillDueDay.value = '';
+      if (fixedBillCurrentInst) fixedBillCurrentInst.value = '1';
+      if (fixedBillTotalInst) fixedBillTotalInst.value = '2';
+      if (installmentPreview) installmentPreview.textContent = '';
       openModal('modalAddFixedBill');
     });
   }
@@ -1174,6 +1376,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   if (formAddFixedBill) {
     formAddFixedBill.addEventListener('submit', (e) => {
       e.preventDefault();
+      const mode = fixedBillType ? fixedBillType.value : 'fixed';
       const desc = fixedBillDesc.value.trim();
       const amount = parseCurrencyInput(fixedBillAmount.value);
       const dueDay = fixedBillDueDay.value ? parseInt(fixedBillDueDay.value, 10) : null;
@@ -1190,18 +1393,28 @@ document.addEventListener('DOMContentLoaded', async () => {
 
       if (!appState.fixedBills) appState.fixedBills = [];
 
-      appState.fixedBills.push({
+      const newBill = {
         id: 'fix_' + Date.now(),
+        type: mode,
         description: desc,
         amount,
         dueDay,
         paid: false
-      });
+      };
+
+      if (mode === 'installment') {
+        const cur = Math.max(1, parseInt(fixedBillCurrentInst.value, 10) || 1);
+        const tot = Math.max(cur, parseInt(fixedBillTotalInst.value, 10) || 2);
+        newBill.currentInstallment = cur;
+        newBill.totalInstallments = tot;
+      }
+
+      appState.fixedBills.push(newBill);
 
       AppStorage.saveState();
       renderPersonalExpenses();
       closeModal('modalAddFixedBill');
-      showToast(`Conta fixa "${desc}" adicionada`);
+      showToast(mode === 'installment' ? `Compra "${desc}" (${newBill.currentInstallment}/${newBill.totalInstallments}) salva` : `Conta fixa "${desc}" adicionada`);
       triggerHaptic();
     });
   }
@@ -1324,8 +1537,457 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.getElementById('btnShareNative').addEventListener('click', shareTableNative);
   document.getElementById('btnExportCSV').addEventListener('click', exportTableAsCSV);
 
-  // 11. Modal de Backup
+  // 11. Modal de Backup, Tema Claro/Escuro & Botão do Bot
   document.getElementById('btnOpenBackup').addEventListener('click', () => openModal('modalBackup'));
+
+  const btnToggleTheme = document.getElementById('btnToggleTheme');
+  if (btnToggleTheme) {
+    btnToggleTheme.addEventListener('click', () => {
+      const isLight = document.documentElement.getAttribute('data-theme') === 'light';
+      const nextTheme = isLight ? 'dark' : 'light';
+      if (nextTheme === 'light') {
+        document.documentElement.setAttribute('data-theme', 'light');
+      } else {
+        document.documentElement.removeAttribute('data-theme');
+      }
+      localStorage.setItem('appcontas_theme', nextTheme);
+      const themeMeta = document.querySelector('meta[name="theme-color"]');
+      if (themeMeta) {
+        themeMeta.setAttribute('content', nextTheme === 'light' ? '#f4f4f6' : '#09090b');
+      }
+      triggerHaptic();
+    });
+  }
+
+  // 11.1 Tela de Chat — Analista Financeiro
+  const btnOpenBot = document.getElementById('btnOpenBot');
+  const botChatOverlay = document.getElementById('botChatOverlay');
+  const btnCloseBot = document.getElementById('btnCloseBot');
+  const btnClearChat = document.getElementById('btnClearChat');
+  const botMessagesArea = document.getElementById('botMessagesArea');
+  const botQuestionsList = document.getElementById('botQuestionsList');
+
+  function getNowTime() {
+    return new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  }
+
+  function appendChatMessage(sender, htmlContent) {
+    if (!botMessagesArea) return;
+    const bubble = document.createElement('div');
+    bubble.className = `chat-bubble ${sender}`;
+    bubble.innerHTML = `${htmlContent}<span class="chat-time">${getNowTime()}</span>`;
+    botMessagesArea.appendChild(bubble);
+    botMessagesArea.scrollTop = botMessagesArea.scrollHeight;
+  }
+
+  function initBotChat() {
+    if (!botMessagesArea) return;
+    botMessagesArea.innerHTML = '';
+    appendChatMessage('bot', 'Escolha uma das perguntas abaixo para analisar seus gastos.');
+  }
+
+  function openBotChat() {
+    if (!botChatOverlay) return;
+    if (botMessagesArea && botMessagesArea.children.length === 0) {
+      initBotChat();
+    }
+    botChatOverlay.classList.add('open');
+    botChatOverlay.setAttribute('aria-hidden', 'false');
+    document.body.style.overflow = 'hidden';
+    triggerHaptic();
+  }
+
+  function closeBotChat() {
+    if (!botChatOverlay) return;
+    botChatOverlay.classList.remove('open');
+    botChatOverlay.setAttribute('aria-hidden', 'true');
+    document.body.style.overflow = '';
+    triggerHaptic();
+  }
+
+  if (btnOpenBot) btnOpenBot.addEventListener('click', openBotChat);
+  if (btnCloseBot) btnCloseBot.addEventListener('click', closeBotChat);
+  if (btnClearChat) {
+    btnClearChat.addEventListener('click', () => {
+      initBotChat();
+      triggerHaptic();
+    });
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && botChatOverlay && botChatOverlay.classList.contains('open')) {
+      closeBotChat();
+    }
+  });
+
+  function getMonthLabel(offsetMonths) {
+    const d = new Date();
+    d.setDate(1);
+    d.setMonth(d.getMonth() + offsetMonths);
+    const months = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+    return `${months[d.getMonth()]}/${d.getFullYear()}`;
+  }
+
+  function generateAnalystReply(questionKey) {
+    const fixedBills = appState.fixedBills || [];
+    const personalExpenses = appState.personalExpenses || [];
+    const people = appState.people || [];
+    const budget = appState.personalBudget || 0;
+
+    // 1. EM QUE MÊS VAI TER MAIS CONTAS JUNTAS?
+    if (questionKey === 'mes_pico') {
+      if (fixedBills.length === 0) {
+        return 'Você ainda não cadastrou nenhuma conta fixa ou compra parcelada. Adicione na seção <strong>Contas Fixas</strong> para eu projetar os próximos meses.';
+      }
+
+      const regularFixed = fixedBills.filter(b => b.type !== 'installment');
+      const installments = fixedBills.filter(b => b.type === 'installment' && b.totalInstallments);
+      const baseFixedTotal = regularFixed.reduce((s, b) => s + (b.amount || 0), 0);
+
+      // Descobre horizonte máximo das parcelas (mínimo 6 meses, máximo 24)
+      let maxRemaining = 1;
+      installments.forEach(b => {
+        const rem = Math.max(1, (b.totalInstallments || 1) - (b.currentInstallment || 1) + 1);
+        if (rem > maxRemaining) maxRemaining = rem;
+      });
+      const horizon = Math.min(24, Math.max(6, maxRemaining + 1));
+
+      const timeline = [];
+      for (let m = 0; m < horizon; m++) {
+        const activeInst = installments.filter(b => {
+          const rem = Math.max(1, (b.totalInstallments || 1) - (b.currentInstallment || 1) + 1);
+          return m < rem;
+        });
+        const instTotal = activeInst.reduce((s, b) => s + (b.amount || 0), 0);
+        timeline.push({
+          offset: m,
+          label: getMonthLabel(m),
+          total: baseFixedTotal + instTotal,
+          count: regularFixed.length + activeInst.length,
+          activeInst
+        });
+      }
+
+      const maxTotal = Math.max(...timeline.map(t => t.total));
+      const peakMonths = timeline.filter(t => Math.abs(t.total - maxTotal) < 0.01);
+      const firstPeak = peakMonths[0];
+      const lastPeak = peakMonths[peakMonths.length - 1];
+
+      // Procura primeiro mês de alívio (quando o total cai)
+      const reliefMonth = timeline.find(t => t.total < maxTotal - 0.01);
+
+      let html = '';
+      if (installments.length === 0) {
+        html += `Todos os meses têm o mesmo peso por enquanto: <span class="chat-metric-highlight">${formatCurrency(baseFixedTotal)}</span> (${regularFixed.length} ${regularFixed.length === 1 ? 'conta fixa' : 'contas fixas'} recorrentes e nenhuma parcela de cartão).`;
+      } else {
+        const periodText = peakMonths.length === 1
+          ? `<strong>${firstPeak.label}</strong>`
+          : `de <strong>${firstPeak.label}</strong> até <strong>${lastPeak.label}</strong> (${peakMonths.length} meses)`;
+
+        html += `O período mais pesado será ${periodText}, somando <span class="chat-metric-alert">${formatCurrency(maxTotal)}/mês</span> com <strong>${firstPeak.count} contas juntas</strong>.`;
+
+        // Lista as parcelas ativas no pico
+        html += `<ul class="chat-list">`;
+        if (baseFixedTotal > 0) {
+          html += `<li><span>Fixas recorrentes (${regularFixed.length})</span><strong>${formatCurrency(baseFixedTotal)}</strong></li>`;
+        }
+        firstPeak.activeInst.forEach(b => {
+          const rem = Math.max(1, (b.totalInstallments || 1) - (b.currentInstallment || 1) + 1);
+          html += `<li><span>${escapeHtml(b.description)} (${b.currentInstallment}/${b.totalInstallments} · ${rem}x)</span><strong>${formatCurrency(b.amount)}</strong></li>`;
+        });
+        html += `</ul>`;
+
+        if (reliefMonth) {
+          const drop = maxTotal - reliefMonth.total;
+          html += `<div class="chat-subnote">Em <strong>${reliefMonth.label}</strong> alivia em <span class="chat-metric-ok">${formatCurrency(drop)}</span> (cai para <strong>${formatCurrency(reliefMonth.total)}</strong>).</div>`;
+        }
+      }
+      return html;
+    }
+
+    // 2. QUANDO MINHAS PARCELAS TERMINAM?
+    if (questionKey === 'fim_parcelas') {
+      const installments = fixedBills.filter(b => b.type === 'installment' && b.totalInstallments);
+      if (installments.length === 0) {
+        return 'Você não tem nenhuma compra parcelada cadastrada em <strong>Contas Fixas</strong> no momento.';
+      }
+
+      const analyzed = installments.map(b => {
+        const cur = b.currentInstallment || 1;
+        const tot = b.totalInstallments || 1;
+        const rem = Math.max(1, tot - cur + 1);
+        const endMonth = getMonthLabel(rem - 1);
+        const remTotal = rem * (b.amount || 0);
+        return { ...b, cur, tot, rem, endMonth, remTotal };
+      }).sort((a, b) => a.rem - b.rem);
+
+      const lastToFinish = analyzed[analyzed.length - 1];
+      const totalRemainingDebt = analyzed.reduce((s, b) => s + b.remTotal, 0);
+
+      let html = `Você fica 100% livre das parcelas após <strong>${lastToFinish.endMonth}</strong>. No total, ainda faltam <span class="chat-metric-highlight">${formatCurrency(totalRemainingDebt)}</span> somando todas as parcelas restantes.`;
+      html += `<ul class="chat-list">`;
+      analyzed.forEach(b => {
+        html += `<li><span>${escapeHtml(b.description)} (${b.cur}/${b.tot} · acaba em <strong>${b.endMonth}</strong>)</span><strong>${formatCurrency(b.remTotal)}</strong></li>`;
+      });
+      html += `</ul>`;
+      return html;
+    }
+
+    // 3. QUAIS CONTAS VENCEM NOS PRÓXIMOS DIAS?
+    if (questionKey === 'proximos_vencimentos') {
+      const pending = fixedBills.filter(b => !b.paid);
+      if (pending.length === 0) {
+        return fixedBills.length === 0
+          ? 'Você ainda não cadastrou contas fixas.'
+          : 'Nenhuma conta pendente! Todas as suas contas fixas já estão marcadas como pagas.';
+      }
+
+      const todayDay = new Date().getDate();
+      const withDay = pending.filter(b => b.dueDay).sort((a, b) => a.dueDay - b.dueDay);
+      const withoutDay = pending.filter(b => !b.dueDay);
+      const totalPending = pending.reduce((s, b) => s + (b.amount || 0), 0);
+
+      let html = `Você tem <strong>${pending.length}</strong> ${pending.length === 1 ? 'conta pendente' : 'contas pendentes'} somando <span class="chat-metric-alert">${formatCurrency(totalPending)}</span>:`;
+      html += `<ul class="chat-list">`;
+
+      withDay.forEach(b => {
+        const diff = b.dueDay - todayDay;
+        let tag = '';
+        if (diff < 0) tag = `<span class="chat-metric-alert">venceu dia ${b.dueDay}</span>`;
+        else if (diff === 0) tag = `<span class="chat-metric-alert">vence hoje</span>`;
+        else if (diff === 1) tag = `<span class="chat-metric-highlight">amanhã (dia ${b.dueDay})</span>`;
+        else tag = `em ${diff} dias (dia ${b.dueDay})`;
+
+        html += `<li><span>${escapeHtml(b.description)} · ${tag}</span><strong>${formatCurrency(b.amount)}</strong></li>`;
+      });
+
+      withoutDay.forEach(b => {
+        html += `<li><span>${escapeHtml(b.description)} · sem dia definido</span><strong>${formatCurrency(b.amount)}</strong></li>`;
+      });
+
+      html += `</ul>`;
+      return html;
+    }
+
+    // 4. QUANTO POSSO GASTAR POR DIA ATÉ O FIM DO MÊS?
+    if (questionKey === 'gasto_por_dia') {
+      if (budget <= 0) {
+        return 'Defina primeiro o seu <strong>Saldo Inicial</strong> na aba <strong>Próprios</strong> para eu calcular seu limite diário.';
+      }
+
+      const totalFixed = fixedBills.reduce((s, b) => s + (b.amount || 0), 0);
+      const totalVar = personalExpenses.reduce((s, i) => s + (i.amount || 0), 0);
+      const remaining = budget - totalFixed - totalVar;
+
+      const today = new Date();
+      const currentDay = today.getDate();
+      const lastDay = new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate();
+      const daysLeft = Math.max(1, lastDay - currentDay + 1);
+      const currentPace = totalVar / Math.max(1, currentDay);
+
+      if (remaining <= 0) {
+        return `Seu saldo livre já acabou (<span class="chat-metric-alert">${formatCurrency(remaining)}</span>) com <strong>${daysLeft} ${daysLeft === 1 ? 'dia restante' : 'dias restantes'}</strong> no mês. Seu ritmo atual foi de <strong>${formatCurrency(currentPace)}/dia</strong> em gastos variáveis.`;
+      }
+
+      const dailyLimit = remaining / daysLeft;
+      const paceOk = currentPace <= dailyLimit;
+
+      let html = `Você pode gastar até <span class="chat-metric-ok">${formatCurrency(dailyLimit)}/dia</span> nos próximos <strong>${daysLeft} ${daysLeft === 1 ? 'dia' : 'dias'}</strong>.`;
+      html += `<ul class="chat-list">`;
+      html += `<li><span>Saldo livre atual</span><strong>${formatCurrency(remaining)}</strong></li>`;
+      html += `<li><span>Seu ritmo até hoje</span><span class="${paceOk ? 'chat-metric-ok' : 'chat-metric-alert'}">${formatCurrency(currentPace)}/dia</span></li>`;
+      html += `</ul>`;
+      html += `<div class="chat-subnote">${paceOk ? 'Seu ritmo atual está dentro do limite diário.' : 'Seu ritmo atual está acima do limite recomendado por dia.'}</div>`;
+      return html;
+    }
+
+    // 5. SE EU CONTINUAR NESSE RITMO, COMO FECHO O MÊS?
+    if (questionKey === 'projecao_mes') {
+      if (budget <= 0) {
+        return 'Defina primeiro o seu <strong>Saldo Inicial</strong> na aba <strong>Próprios</strong> para eu projetar o fechamento do mês.';
+      }
+
+      const totalFixed = fixedBills.reduce((s, b) => s + (b.amount || 0), 0);
+      const totalVar = personalExpenses.reduce((s, i) => s + (i.amount || 0), 0);
+
+      const today = new Date();
+      const currentDay = Math.max(1, today.getDate());
+      const daysInMonth = new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate();
+      const dailyAvg = totalVar / currentDay;
+      const projectedVar = dailyAvg * daysInMonth;
+      const projectedTotal = totalFixed + projectedVar;
+      const projectedEndBalance = budget - projectedTotal;
+
+      const isPositive = projectedEndBalance >= 0;
+
+      let html = isPositive
+        ? `Nesse ritmo, você fecha o mês no azul, sobrando cerca de <span class="chat-metric-ok">${formatCurrency(projectedEndBalance)}</span>.`
+        : `Nesse ritmo, o mês tende a fechar negativo em <span class="chat-metric-alert">${formatCurrency(Math.abs(projectedEndBalance))}</span>.`;
+
+      html += `<ul class="chat-list">`;
+      html += `<li><span>Saldo inicial</span><strong>${formatCurrency(budget)}</strong></li>`;
+      html += `<li><span>Contas fixas</span><strong>${formatCurrency(totalFixed)}</strong></li>`;
+      html += `<li><span>Projeção de variáveis (${formatCurrency(dailyAvg)}/dia)</span><strong>${formatCurrency(projectedVar)}</strong></li>`;
+      html += `<li><span>Total projetado</span><strong>${formatCurrency(projectedTotal)}</strong></li>`;
+      html += `</ul>`;
+      return html;
+    }
+
+    // 6. QUANTO AINDA VOU RECEBER DE VOLTA DO CARTÃO?
+    if (questionKey === 'receber_cartao') {
+      if (people.length === 0) {
+        return 'Nenhuma pessoa cadastrada na aba <strong>Divisão</strong> ainda.';
+      }
+
+      const owner = people[0];
+      const ownerTotal = (owner.expenses || []).reduce((s, e) => s + (e.amount || 0), 0);
+      const others = people.slice(1).map(p => ({
+        name: p.name,
+        total: (p.expenses || []).reduce((s, e) => s + (e.amount || 0), 0),
+        count: (p.expenses || []).length
+      })).sort((a, b) => b.total - a.total);
+
+      const totalToReceive = others.reduce((s, p) => s + p.total, 0);
+
+      if (others.length === 0) {
+        return `Só há 1 coluna cadastrada (<strong>${escapeHtml(owner.name)}</strong>, com ${formatCurrency(ownerTotal)}). Adicione outras pessoas na aba <strong>Divisão</strong> para calcular quanto você tem a receber.`;
+      }
+
+      if (totalToReceive <= 0) {
+        return `As outras pessoas ainda não têm gastos lançados no cartão. Valor a receber: <span class="chat-metric-highlight">R$ 0,00</span>.`;
+      }
+
+      let html = `Você tem <span class="chat-metric-ok">${formatCurrency(totalToReceive)}</span> para receber de volta de <strong>${others.length} ${others.length === 1 ? 'pessoa' : 'pessoas'}</strong>:`;
+      html += `<ul class="chat-list">`;
+      others.forEach(p => {
+        html += `<li><span>${escapeHtml(p.name)} (${p.count} ${p.count === 1 ? 'item' : 'itens'})</span><strong>${formatCurrency(p.total)}</strong></li>`;
+      });
+      html += `</ul>`;
+      html += `<div class="chat-subnote">Parte de <strong>${escapeHtml(owner.name)}</strong>: ${formatCurrency(ownerTotal)} · Fatura total: <strong>${formatCurrency(ownerTotal + totalToReceive)}</strong>.</div>`;
+      return html;
+    }
+
+    // 3. RESUMO DAS MINHAS CONTAS FIXAS
+    if (questionKey === 'fixas') {
+      if (fixedBills.length === 0) {
+        return 'Nenhuma conta fixa ou parcelamento cadastrado no momento.';
+      }
+
+      const totalFixed = fixedBills.reduce((s, b) => s + (b.amount || 0), 0);
+      const paidBills = fixedBills.filter(b => b.paid);
+      const pendingBills = fixedBills.filter(b => !b.paid);
+      const paidTotal = paidBills.reduce((s, b) => s + (b.amount || 0), 0);
+      const pendingTotal = pendingBills.reduce((s, b) => s + (b.amount || 0), 0);
+      const instCount = fixedBills.filter(b => b.type === 'installment').length;
+
+      let html = `Suas contas fixas somam <span class="chat-metric-highlight">${formatCurrency(totalFixed)}</span> (${fixedBills.length} no total${instCount > 0 ? `, sendo ${instCount} parceladas no cartão` : ''}).`;
+      html += `<ul class="chat-list">`;
+      html += `<li><span>Pagas (${paidBills.length})</span><span class="chat-metric-ok">${formatCurrency(paidTotal)}</span></li>`;
+      html += `<li><span>Pendentes (${pendingBills.length})</span><span class="${pendingTotal > 0 ? 'chat-metric-alert' : 'chat-metric-ok'}">${formatCurrency(pendingTotal)}</span></li>`;
+      html += `</ul>`;
+
+      if (pendingBills.length > 0) {
+        const pendingNames = pendingBills
+          .slice(0, 4)
+          .map(b => `${escapeHtml(b.description)}${b.dueDay ? ` (dia ${b.dueDay})` : ''}`)
+          .join(', ');
+        html += `<div class="chat-subnote">Falta pagar: <strong>${pendingNames}</strong>${pendingBills.length > 4 ? ` e +${pendingBills.length - 4}` : ''}.</div>`;
+      } else {
+        html += `<div class="chat-subnote">Todas as contas fixas do mês já estão marcadas como pagas.</div>`;
+      }
+
+      if (budget > 0) {
+        const pctBudget = ((totalFixed / budget) * 100).toFixed(0);
+        html += `<div class="chat-subnote">Elas comprometem <strong>${pctBudget}%</strong> do seu saldo inicial de ${formatCurrency(budget)}.</div>`;
+      }
+      return html;
+    }
+
+    // 4. QUANTO CADA PESSOA DEVE NO CARTÃO?
+    if (questionKey === 'cartao') {
+      if (people.length === 0) {
+        return 'Nenhuma pessoa adicionada na aba <strong>Divisão</strong> ainda.';
+      }
+
+      const summary = people.map(p => {
+        const total = (p.expenses || []).reduce((s, e) => s + (e.amount || 0), 0);
+        return { name: p.name, total, count: (p.expenses || []).length };
+      }).sort((a, b) => b.total - a.total);
+
+      const grandTotal = summary.reduce((s, p) => s + p.total, 0);
+
+      if (grandTotal <= 0) {
+        return `A fatura está zerada por enquanto (${people.length} ${people.length === 1 ? 'pessoa cadastrada' : 'pessoas cadastradas'} sem compras).`;
+      }
+
+      let html = `Total da fatura <strong>${escapeHtml(appState.invoiceTitle || 'do Cartão')}</strong>: <span class="chat-metric-highlight">${formatCurrency(grandTotal)}</span>.`;
+      html += `<ul class="chat-list">`;
+      summary.forEach(p => {
+        const pct = grandTotal > 0 ? ((p.total / grandTotal) * 100).toFixed(0) : '0';
+        html += `<li><span>${escapeHtml(p.name)} (${p.count} ${p.count === 1 ? 'item' : 'itens'} · ${pct}%)</span><strong>${formatCurrency(p.total)}</strong></li>`;
+      });
+      html += `</ul>`;
+      return html;
+    }
+
+    // 5. POSSO FAZER UMA NOVA COMPRA?
+    if (questionKey === 'posso_comprar') {
+      if (budget <= 0) {
+        return 'Defina primeiro o seu <strong>Saldo Inicial</strong> na aba <strong>Próprios</strong> para eu calcular quanto ainda pode gastar com segurança.';
+      }
+
+      const totalFixed = fixedBills.reduce((s, b) => s + (b.amount || 0), 0);
+      const totalVar = personalExpenses.reduce((s, i) => s + (i.amount || 0), 0);
+      const remaining = budget - totalFixed - totalVar;
+
+      const today = new Date();
+      const lastDay = new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate();
+      const daysLeft = Math.max(1, lastDay - today.getDate() + 1);
+
+      if (remaining <= 0) {
+        return `Melhor segurar. Seu saldo já está <span class="chat-metric-alert">${formatCurrency(remaining)}</span> (${remaining < 0 ? 'estourado' : 'zerado'}), considerando ${formatCurrency(totalFixed)} de fixas e ${formatCurrency(totalVar)} de gastos variáveis.`;
+      }
+
+      const dailyAvg = remaining / daysLeft;
+      const safeCap = remaining * 0.35;
+
+      let html = `Sim, você ainda tem <span class="chat-metric-ok">${formatCurrency(remaining)}</span> livres até o fim do mês.`;
+      html += `<ul class="chat-list">`;
+      html += `<li><span>Dias restantes no mês</span><strong>${daysLeft} ${daysLeft === 1 ? 'dia' : 'dias'}</strong></li>`;
+      html += `<li><span>Média livre por dia</span><strong>${formatCurrency(dailyAvg)}/dia</strong></li>`;
+      html += `<li><span>Teto seguro para 1 compra</span><strong>${formatCurrency(safeCap)}</strong></li>`;
+      html += `</ul>`;
+      html += `<div class="chat-subnote">Mantendo uma compra abaixo de ${formatCurrency(safeCap)}, você preserva folga para o restante do mês.</div>`;
+      return html;
+    }
+
+    return 'Escolha uma das opções abaixo para analisar seus dados.';
+  }
+
+  if (botQuestionsList) {
+    botQuestionsList.addEventListener('click', (e) => {
+      const chip = e.target.closest('.bot-question-chip');
+      if (!chip || !botMessagesArea) return;
+
+      const questionKey = chip.getAttribute('data-q');
+      const questionText = chip.textContent.trim();
+      appendChatMessage('user', escapeHtml(questionText));
+      triggerHaptic();
+
+      // Indicador de digitação
+      const typing = document.createElement('div');
+      typing.className = 'chat-bubble bot';
+      typing.innerHTML = '<div class="typing-dots"><span></span><span></span><span></span></div>';
+      botMessagesArea.appendChild(typing);
+      botMessagesArea.scrollTop = botMessagesArea.scrollHeight;
+
+      setTimeout(() => {
+        typing.remove();
+        const replyHtml = generateAnalystReply(questionKey);
+        appendChatMessage('bot', replyHtml);
+      }, 380);
+    });
+  }
 
   document.getElementById('btnExportJSON').addEventListener('click', () => {
     const dataStr = 'data:text/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(appState, null, 2));
@@ -1336,30 +1998,104 @@ document.addEventListener('DOMContentLoaded', async () => {
     showToast('Backup exportado!');
   });
 
-  document.getElementById('fileImportJSON').addEventListener('change', (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = async (event) => {
-      try {
-        const imported = JSON.parse(event.target.result);
-        if (imported && (imported.people || imported.personalExpenses)) {
-          appState = { ...DEFAULT_STATE, ...imported };
-          await AppStorage.saveState();
-          renderPersonalExpenses();
-          renderCardDivision();
-          closeModal('modalBackup');
-          showToast('Backup restaurado com sucesso!');
-        } else {
-          showToast('Arquivo de backup inválido');
-        }
-      } catch (err) {
-        showToast('Erro ao ler o arquivo');
+  async function applyImportData(raw) {
+    try {
+      let imported = typeof raw === 'string' ? JSON.parse(raw) : raw;
+      if (!imported || typeof imported !== 'object') {
+        showToast('Conteúdo do arquivo não é válido.');
+        return false;
       }
-    };
-    reader.readAsText(file);
-    e.target.value = '';
-  });
+
+      // Se veio encapsulado em { appState: ... } ou { data: ... }
+      if (imported.appState) imported = imported.appState;
+      else if (imported.data && typeof imported.data === 'object' && !Array.isArray(imported.data)) imported = imported.data;
+
+      const hasValidKeys = Boolean(
+        imported.people ||
+        imported.personalExpenses ||
+        imported.fixedBills ||
+        imported.invoiceTitle ||
+        imported.personalBudget !== undefined
+      );
+
+      if (!hasValidKeys) {
+        showToast('O arquivo não contém dados compatíveis.');
+        return false;
+      }
+
+      const loadedPeople = imported.people || appState.people || DEFAULT_STATE.people;
+      const peopleWithPresets = loadedPeople.map(p => ({
+        ...p,
+        presets: (p.presets && p.presets.length > 0) ? p.presets : getDefaultPresets()
+      }));
+
+      appState = {
+        ...DEFAULT_STATE,
+        ...imported,
+        people: peopleWithPresets,
+        fixedBills: imported.fixedBills || [],
+        personalExpenses: imported.personalExpenses || []
+      };
+
+      await AppStorage.saveState();
+      renderPersonalExpenses();
+      renderCardDivision();
+      closeModal('modalBackup');
+      showToast('Dados restaurados com sucesso!');
+      triggerHaptic();
+      return true;
+    } catch (err) {
+      console.error('Erro na importação:', err);
+      showToast('Erro ao ler o arquivo (formato inválido).');
+      return false;
+    }
+  }
+
+  const fileImportJSON = document.getElementById('fileImportJSON');
+  if (fileImportJSON) {
+    fileImportJSON.addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = async (event) => {
+        await applyImportData(event.target.result);
+        fileImportJSON.value = '';
+      };
+      reader.onerror = () => {
+        showToast('Erro ao ler o arquivo selecionado');
+        fileImportJSON.value = '';
+      };
+      reader.readAsText(file);
+    });
+  }
+
+  // Alternativa de colar texto do backup
+  const btnTogglePasteJSON = document.getElementById('btnTogglePasteJSON');
+  const pasteJSONArea = document.getElementById('pasteJSONArea');
+  const txtPasteJSON = document.getElementById('txtPasteJSON');
+  const btnApplyPasteJSON = document.getElementById('btnApplyPasteJSON');
+
+  if (btnTogglePasteJSON && pasteJSONArea) {
+    btnTogglePasteJSON.addEventListener('click', () => {
+      pasteJSONArea.style.display = pasteJSONArea.style.display === 'none' ? 'block' : 'none';
+      if (pasteJSONArea.style.display === 'block' && txtPasteJSON) {
+        txtPasteJSON.focus();
+      }
+    });
+  }
+
+  if (btnApplyPasteJSON && txtPasteJSON) {
+    btnApplyPasteJSON.addEventListener('click', async () => {
+      const text = txtPasteJSON.value.trim();
+      if (!text) {
+        showToast('Cole o texto do backup primeiro');
+        txtPasteJSON.focus();
+        return;
+      }
+      const ok = await applyImportData(text);
+      if (ok) txtPasteJSON.value = '';
+    });
+  }
 
   document.getElementById('btnResetAll').addEventListener('click', async () => {
     if (confirm('Tem certeza que deseja apagar absolutamente todos os dados?')) {
